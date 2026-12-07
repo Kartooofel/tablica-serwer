@@ -1,0 +1,14 @@
+# DOMENA=tablica.twojadomena.pl docker compose up -d
+services:
+  tablica:
+    build: .
+    restart: unless-stopped
+    environment: { PROXY: "1" }
+    volumes: ["dane:/app/data"]
+  caddy: # certyfikat HTTPS robi się sam
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMENA:?podaj domenę} --to tablica:4173
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+volumes: { dane: {}, caddy: {} }

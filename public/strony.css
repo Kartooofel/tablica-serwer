@@ -1,0 +1,36 @@
+@import url("https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&family=Shantell+Sans:wght@400;500&display=swap");
+:root{--pan:#d6ddd9;--line:#b2beb8;--tx:#16231d;--mut:#43534b;--inp:#eff3f1;--g:#1d5643;--g2:#14412f;--red:#b01d36}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--pan);color:var(--tx);font:16px/1.55 Lexend,system-ui,sans-serif;display:flex;flex-direction:column}
+a{color:var(--g)}:focus-visible{outline:2px solid var(--g);outline-offset:3px;border-radius:4px}
+h1{font-weight:600;font-size:26px;line-height:1.25;letter-spacing:-.4px;margin:0 0 8px;text-wrap:balance}p{margin:0 0 16px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:9px;padding:10px 18px;background:none}button:disabled{opacity:.55;cursor:default}
+.pri{background:var(--g);color:#fff;font-weight:500}.pri:hover:not(:disabled){background:var(--g2)}
+.lnk{padding:4px 0;color:var(--g);text-decoration:underline;text-underline-offset:3px}
+input{width:100%;background:var(--inp);border:1px solid #8b9a93;border-radius:9px;padding:10px 12px}
+label{display:block;font-weight:500;margin-bottom:14px}label input{margin-top:5px;font-weight:400}label small{display:block;font-weight:400;color:var(--mut)}
+.err{color:var(--red);min-height:1.55em;margin:0 0 8px}
+/* strona główna: szkolna tablica z półką na kredę */
+.home{flex:1;display:grid;place-items:center;padding:32px 20px}
+.kl{width:min(760px,100%)}
+.kl section{background:var(--g);color:#f3f8f5;border-radius:12px 12px 3px 3px;padding:clamp(40px,9vw,84px) clamp(24px,8vw,76px);font-family:"Shantell Sans",Lexend,sans-serif}
+.kl h1{font-weight:500;font-size:clamp(32px,6.4vw,54px);line-height:1.15;letter-spacing:-.5px;margin-bottom:20px}
+.kl p{font-size:clamp(18px,2.6vw,21px);max-width:31em;margin:0;color:#dbe9e2}
+.pol{height:15px;margin:0 -10px;background:#93a29b;border-radius:3px 3px 7px 7px;position:relative}
+.pol i{position:absolute;bottom:100%;height:8px;border-radius:3px 4px 4px 3px}
+.dys{text-align:center;padding:0 20px 22px;font-size:14px}.dys a{color:var(--mut);text-decoration:none}.dys a:hover{text-decoration:underline}
+/* logowanie */
+.log{width:min(400px,100%);margin:auto;padding:32px 20px}.log .pri{width:100%}.log .alt{display:flex;justify-content:space-between;gap:12px;margin-top:14px;font-size:15px}
+.kod{display:block;background:var(--inp);border:1px solid #8b9a93;border-radius:9px;padding:16px 6px;margin:0 0 12px;font:600 16.5px/1.6 ui-monospace,Menlo,monospace;text-align:center;overflow-wrap:anywhere;user-select:all}
+.sec{border:1px solid var(--g);color:var(--g);font-weight:500}.log .sec{width:100%;margin-bottom:10px}
+/* panel */
+.top{background:var(--g);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:8px 20px}.top b{font-weight:600;font-size:18px}.top button{color:#fff;padding:6px 10px}.top button:hover{background:#ffffff1f}.top :focus-visible{outline-color:#fff}
+.pan{width:min(860px,100%);margin:0 auto;padding:34px 20px 60px}
+.new{display:flex;gap:10px;margin:18px 0 26px}.new .pri{flex:none}
+.pan ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.pan li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.pan li a{flex:1;min-width:0;padding:13px 8px;color:inherit;text-decoration:none;border-radius:6px}.pan li a:hover{background:#c6cfca}.pan li b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pan li small{color:var(--mut);font-size:14px}
+.pan li button{flex:none;padding:8px 12px;font-size:15px}.pan li button:hover{background:#c6cfca}.del{color:var(--red)}
+@media(max-width:560px){.new{flex-direction:column}.pan li{flex-wrap:wrap;padding-bottom:8px}.pan li a{flex-basis:100%}}
+h1:focus{outline:0}
+.log .alt{align-items:baseline}.log .alt a,.log .alt .lnk{padding:0;line-height:1.55;text-underline-offset:3px}

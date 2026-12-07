@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Podgląd na iPadzie</title><link rel="icon" href="data:,">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#8d9a94;font:14px system-ui,sans-serif;color:#16231d}
+header{height:48px;display:flex;align-items:center;justify-content:center;gap:10px}
+select,button{font:inherit;color:inherit;background:#eff3f1;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}
+#dev{position:absolute;left:50%;top:48px;transform-origin:0 0;background:#151a18;border-radius:44px;padding:24px;box-sizing:content-box;box-shadow:0 12px 40px #0006}
+iframe{display:block;width:100%;height:100%;border:0;border-radius:20px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+<select id="m" aria-label="Model"><option value="820x1180">iPad / iPad Air 11″ (820 × 1180)</option><option value="744x1133">iPad mini (744 × 1133)</option><option value="834x1210">iPad Pro 11″ (834 × 1210)</option><option value="1032x1376">iPad Pro 13″ (1032 × 1376)</option></select>
+<button id="r">Obróć</button><span id="i"></span>
+</header>
+<div id="dev"><iframe title="Tablica" allow="fullscreen; clipboard-read; clipboard-write"></iframe></div>
+<script type="module" src="/ipad.js"></script>
+</body>
+</html>

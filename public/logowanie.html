@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><link rel="icon" href="data:,"><link rel="stylesheet" href="/strony.css">
+<title>Logowanie korepetytora</title>
+</head>
+<body>
+<main class="log">
+<form id="setup" hidden><h1>Utwórz konto korepetytora</h1><p>To pierwsze wejście, więc konta jeszcze nie ma. Będzie tylko jedno.</p>
+<label>Wyświetlana nazwa<small>Tak zobaczą Cię uczniowie na tablicy</small><input name="name" autocomplete="nickname" required maxlength="40"></label>
+<label>Login<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="64"></label>
+<label>Hasło<small>Co najmniej 8 znaków</small><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
+<label>Powtórz hasło<input name="repeat" type="password" autocomplete="new-password" required></label>
+<p class="err" role="alert"></p><button class="pri">Utwórz konto</button><div class="alt"><a href="/">Strona główna</a></div></form>
+
+<form id="login" hidden><h1>Zaloguj się</h1><p>Dla korepetytora. Uczniowie wchodzą przez link do tablicy.</p>
+<label>Login<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label>Hasło<input name="password" type="password" autocomplete="current-password" required></label>
+<p class="err" role="alert"></p><button class="pri">Zaloguj się</button><div class="alt"><a href="/">Strona główna</a><button type="button" class="lnk" data-go="recover">Nie pamiętam loginu lub hasła</button></div></form>
+
+<form id="recover" hidden><h1>Odzyskaj dostęp</h1><p>Wpisz kod odzyskiwania i ustaw to, czego nie pamiętasz. Puste pola zostaną bez zmian.</p>
+<label>Kod odzyskiwania<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+<label>Nowy login<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+<label>Nowe hasło<small>Co najmniej 8 znaków</small><input name="password" type="password" autocomplete="new-password" maxlength="200"></label>
+<label>Powtórz nowe hasło<input name="repeat" type="password" autocomplete="new-password"></label>
+<p class="err" role="alert"></p><button class="pri">Zapisz i zaloguj</button><div class="alt"><button type="button" class="lnk" data-go="login">Wróć do logowania</button></div></form>
+
+<section id="kod" hidden><h1 tabindex="-1">Zapisz kod odzyskiwania</h1><p id="opis"></p>
+<code class="kod"></code><button class="sec" id="kopiuj">Kopiuj kod</button><button class="pri" id="dalej">Mam zapisany kod, przejdź do tablic</button></section>
+</main>
+<script type="module" src="/logowanie.js"></script>
+</body>
+</html>
