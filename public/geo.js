@@ -276,7 +276,7 @@ export function ink(p, time, pressure) {
   const weight = (q, prev, t, pr) => {
     let a = lastW;
     if (hasP(pr)) a = toWeight(pr);
-    else if (prev) { const v = dist(q, prev.p) / Math.max(ps, 1e-3) / Math.max(t - prev.t, 1), g = clampN(v / 1.1, 0, 1), k = g ? g ** .55 : 0; a = toWeight(clampN(.5 + (1 - k) * .15 - k * .4, 0, 1)); }
+    else if (prev) { const v = dist(q, prev.p) / Math.max(ps, 1e-3) / Math.max(t - prev.t, 1), g = clampN(v / 1.1, 0, 1), k = g ? g ** .55 : 0; a = toWeight(clampN(.5 + (1 - k) * .15 - k * .15, 0, 1)); } // szybka kreska chudnie najwyżej do ok. 70% grubości
     const w = clampN(started ? lastW + (a - lastW) * .25 : a, W_MIN, W_MAX); if (!started && (hasP(pr) || prev)) started = true; return lastW = w;
   };
   const refit = () => {
@@ -328,7 +328,15 @@ function sample(C, from, out) {
 function finish(out, width) {
   if (out.length <= 3 && width > 0) { let L = 0; for (let i = 1; i < out.length; i++) L += dist(out[i], out[i - 1]); if (L <= width * .5) return out.map(p => [p[0], p[1], .8]); } // kropka
   if (width > 5 || out.length < 2) return out;
-  const T = width * 3, ease = x => 1 - (1 - clampN(x, 0, 1)) ** 3, thin = (w, f) => w > .2 ? .2 + (w - .2) * f : w, res = out.slice();
+  const T = width * 3, ease = x => 1 - (1 - clampN(x, 0, 1)) ** 3, thin = (w, f) => w > .2 ? .2 + (w - .2) * f : w;
+  // przy końcach dokładamy punkty co 1/5 długości zwężenia: inaczej prosta kreska (dwa punkty) chudłaby na całej długości
+  const res = [out[0]], step = T / 5; let L = 0; for (let i = 1; i < out.length; i++) L += dist(out[i], out[i - 1]);
+  for (let i = 1, s = 0; i < out.length; i++) {
+    const a = out[i - 1], b = out[i], d = dist(a, b), nearEnd = s < T || s + d > L - T, k = nearEnd ? Math.min(40, Math.floor(d / step)) : 0;
+    for (let j = 1; j <= k; j++) { const f = j / (k + 1); res.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]); }
+    res.push(b); s += d;
+  }
+  out = res.slice();
   const end = (i0, step) => {
     let l = 0; for (let i = i0 + step; i >= 0 && i < res.length && l < T; i += step) l += dist(res[i], res[i - step]); const e = Math.min(l, T); if (e <= 0) return;
     const r0 = T - e; res[i0] = [res[i0][0], res[i0][1], thin(res[i0][2], r0 / T)]; let s = 0;
