@@ -30,7 +30,14 @@ export async function createBoard(root, opt = {}) {
   const pref = { snap: false, float: true, wheel: 'zoom', ...ls('tablica.pref2', {}) }, savePref = () => lset('tablica.pref2', pref);
   let pens = ls('tablica.pens', PENS), styles = ls('tablica.styles', STYLES);
   const META = { id: '@meta', title: '', bg: { grid: 'adaptive', mode: 'light' }, pages: 0 };
-  const objs = new Map([['@meta', META]]), meta = () => objs.get('@meta') || META;
+  // ver rośnie przy każdej zmianie treści tablicy: dopóki stoi, gotowy obraz tablicy można tylko przesuwać
+  // Świeże kreski (własne i cudze) przez chwilę rysujemy osobno na wierzchu, więc pisanie też nie przerysowuje całej tablicy.
+  let ver = 0; const live = new Map();
+  class Objs extends Map {
+    set(k, v) { if (v?.type === 'pen' && (!super.has(k) || live.has(k))) live.set(k, performance.now()); else { ver++; live.delete(k); } return super.set(k, v); }
+    delete(k) { ver++; live.delete(k); return super.delete(k); } clear() { ver++; live.clear(); super.clear(); }
+  }
+  const objs = new Objs([['@meta', META]]), meta = () => objs.get('@meta') || META;
   let sel = new Set(), tool = 'pointer', view = { x: -200, y: -150, z: 1 }, hist = [], hpos = 0, g = null, gid = 0, editor = null, hover = null, guides = [], chain = null, preview = null, laser = false, cropId = null, clip = null, lasers = [], peers = new Map(), chatLog = [], follow = null, unread = 0, pages = false, space = false, customArea = null, activeVideo = null, hoverAnchor = null;
 
   // ---------- DOM ----------
@@ -108,7 +115,7 @@ export async function createBoard(root, opt = {}) {
     });
   }
   // obrazy
-  const imgs = new Map(); const image = id => { let i = imgs.get(id); const a = objs.get(id); if (!i && a) { i = new Image(); i.onload = draw; i.src = a.src; imgs.set(id, i); } return i?.complete && i.naturalWidth ? i : null; };
+  const imgs = new Map(); const image = id => { let i = imgs.get(id); const a = objs.get(id); if (!i && a) { i = new Image(); i.onload = () => { ver++; draw(); }; i.src = a.src; imgs.set(id, i); } return i?.complete && i.naturalWidth ? i : null; };
 
   // ---------- rysowanie ----------
   const env = () => ({ bg: meta().bg, pages: meta().pages, image, editing: editor?.id, uiDark: root.dataset.theme === 'dark' });
@@ -133,12 +140,28 @@ export async function createBoard(root, opt = {}) {
     return r;
   }
   const outline = (o, col, w) => { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = ctx.lineCap = 'round'; for (const l of G.polys(o)) { if (l.nostroke) continue; ctx.beginPath(); l.p.forEach((p, i) => { const s = toS(G.toWorld(o, p)); i ? ctx.lineTo(...s) : ctx.moveTo(...s); }); if (l.close) ctx.closePath(); ctx.stroke(); } ctx.restore(); };
+  // Tło i obiekty rysujemy do zapasowego obrazu większego od ekranu. Przy przesuwaniu tylko go kopiujemy,
+  // zamiast co klatkę od nowa rysować każdą kreskę (na części komputerów z Windows to było kilka klatek na sekundę).
+  const sc = { c: document.createElement('canvas'), key: '', r: null }, last = { ver: -1, z: 0 };
+  function scene(k, dpr) {
+    const now = performance.now(); for (const [id, t] of live) if (now - t > 1500) { live.delete(id); ver++; } if (live.size) { clearTimeout(scene.t); scene.t = setTimeout(draw, 1600); }
+    const all = list(), base = live.size ? all.filter(o => !live.has(o.id)) : all, top = live.size ? all.filter(o => live.has(o.id)) : [];
+    const v = visible(), key = [ver, view.z, dpr, R.fontGen, editor?.id, root.dataset.theme].join(), steady = last.ver === ver && last.z === view.z; last.ver = ver; last.z = view.z;
+    const inside = sc.key === key && sc.r.x <= v.x && sc.r.y <= v.y && sc.r.x + sc.r.w >= v.x + v.w && sc.r.y + sc.r.h >= v.y + v.h;
+    if (!inside && steady) {
+      // zapas na boki: przy przesuwaniu obraz przerysowuje się dopiero, gdy zapas się skończy
+      const m = (v.w * k) * (v.h * k) * 1.69 <= 2 ** 24 ? .3 : .1, r = { x: v.x - v.w * m, y: v.y - v.h * m, w: v.w * (1 + 2 * m), h: v.h * (1 + 2 * m) }, c = sc.c, cw = Math.ceil(r.w * k), ch = Math.ceil(r.h * k);
+      if (cw * ch <= 4096 * 4096) { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, -r.x * k, -r.y * k); x.clearRect(r.x, r.y, r.w, r.h); R.drawScene(x, r, view.z, base, env()); sc.key = key; sc.r = r; }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (sc.key === key && sc.r.x <= v.x && sc.r.y <= v.y && sc.r.x + sc.r.w >= v.x + v.w && sc.r.y + sc.r.h >= v.y + v.h) { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(sc.c, Math.round((sc.r.x - view.x) * k), Math.round((sc.r.y - view.y) * k)); if (top.length) { ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k); R.drawScene(ctx, v, view.z, top, { ...env(), transparent: true, dark: R.isDark(meta().bg) }); } return; }
+    ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k); R.drawScene(ctx, v, view.z, all, env());
+  }
   function paint() {
     raf = 0; const dpr = devicePixelRatio || 1, w = root.clientWidth, hh = root.clientHeight; if (!w || !hh) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hh * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(hh * dpr); } W = w; H = hh;
-    const k = dpr * view.z; ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
+    const k = dpr * view.z; scene(k, dpr); ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
     const co = cropId && objs.get(cropId), im = co && image(co.asset);
-    R.drawScene(ctx, visible(), view.z, list(), env());
     if (im) { const c = co.crop || [0, 0, 1, 1], fw = co.w / c[2], fh = co.h / c[3], m = G.center(co); ctx.save(); ctx.globalAlpha = .35; ctx.translate(...m); ctx.rotate(co.rot || 0); ctx.translate(-m[0], -m[1]); ctx.drawImage(im, co.x - c[0] * fw, co.y - c[1] * fh, fw, fh); ctx.restore(); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (hover && objs.has(hover) && !sel.has(hover)) outline(objs.get(hover), tool === 'eraser' ? 'rgba(220,60,40,.6)' : 'rgba(28,138,102,.6)', 3);
@@ -294,11 +317,17 @@ export async function createBoard(root, opt = {}) {
     },
     eraser(e, p) { const tag = '!e' + ++gid; let last = p; const rub = q => { const n = Math.max(1, Math.ceil(G.dist(last, q) * view.z / 5)); for (let i = 1; i <= n; i++) { const o = pickAt([last[0] + (q[0] - last[0]) * i / n, last[1] + (q[1] - last[1]) * i / n]); if (o) apply(Object.fromEntries(groupOf(o).map(k => [k, null])), tag); } last = q; }; rub(p); g = { tag, move: (ev, q) => rub(q), up() { bars(); } }; },
     pen(e, p) {
-      const tag = '!d' + ++gid, stylus = e.pointerType === 'pen'; let w = .4, lt = e.timeStamp, pts = [[...p, stylus ? .3 + e.pressure * 1.2 : .4]], o = make('pen'); o = G.fitPts(o, pts); apply({ [o.id]: o }, tag);
+      // pts to surowe punkty z myszy lub rysika; na tablicę idzie ich wygładzona wersja
+      const tag = '!d' + ++gid, stylus = e.pointerType === 'pen'; let w = .4, lt = e.timeStamp, pts = [[...p, stylus ? .3 + e.pressure * 1.2 : .4]], o = make('pen'), straight = false, fitAt = 0; o = G.fitPts(o, pts); apply({ [o.id]: o }, tag);
+      const put = () => { fitAt = performance.now(); apply({ [o.id]: G.fitPts(o, straight ? pts : G.smoothStroke(pts, view.z)) }, tag); };
       g = { tag, creating: true, move(ev) {
-        for (const c of ev.getCoalescedEvents?.().length ? ev.getCoalescedEvents() : [ev]) { const q = toW(c), l = pts[pts.length - 1], d = G.dist(l, q); if (d * view.z < 1.6) continue; const v = d * view.z / Math.max(1, c.timeStamp - lt); lt = c.timeStamp; w += ((stylus ? .25 + c.pressure * 1.4 : clamp(1.15 - v * .14, .55, 1.1)) - w) * .22; pts.push([...q, +w.toFixed(3)]); }
-        if (ev.shiftKey && pts.length > 1) pts = [pts[0], [...ortho(pts[0], toW(ev), 15), 1]]; apply({ [o.id]: G.fitPts(o, pts) }, tag);
-      }, up() { const n = Math.min(6, pts.length >> 1); if (!stylus) for (let i = 0; i < n; i++) pts[pts.length - 1 - i][2] *= .35 + .65 * i / n; apply({ [o.id]: G.fitPts(o, pts) }, tag); } };
+        for (const c of ev.getCoalescedEvents?.().length ? ev.getCoalescedEvents() : [ev]) {
+          const q = toW(c), l = pts[pts.length - 1], d = G.dist(l, q), v = d * view.z / Math.max(1, c.timeStamp - lt); lt = c.timeStamp; w += ((stylus ? .25 + c.pressure * 1.4 : clamp(1.15 - v * .14, .55, 1.1)) - w) * .22;
+          if (d * view.z < 1.5) { if (pts.length > 1) pts[pts.length - 1] = [...q, l[2]]; continue; } pts.push([...q, +w.toFixed(3)]); // drobne drgnięcia poprawiają ostatni punkt zamiast dokładać nowy
+        }
+        straight = ev.shiftKey && pts.length > 1; if (straight) pts = [pts[0], [...ortho(pts[0], toW(ev), 15), 1]];
+        if (pts.length < 600 || performance.now() - fitAt > 60) put(); // długie kreski przeliczamy rzadziej
+      }, up() { const n = Math.min(6, pts.length >> 1); if (!stylus && !straight) for (let i = 0; i < n; i++) pts[pts.length - 1 - i][2] *= .35 + .65 * i / n; put(); } };
     },
     line(e, p) { const tag = '!d' + ++gid, a = snapPt(p), o = make('line'); let ok = 0; g = { tag, creating: true, move(ev, q) { ok = 1; const b = ev.shiftKey ? ortho(a, q, 45) : snapPt(q, new Set([o.id])); apply({ [o.id]: G.fitPts(o, [a, b]) }, tag); g.label = null; }, up() { guides = []; const n = objs.get(o.id); if (ok && n && Math.hypot(n.w, n.h) * view.z < 3) revert(tag); } }; },
     connector(e, p) {

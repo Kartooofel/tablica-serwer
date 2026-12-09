@@ -213,3 +213,61 @@ export function anchors(o) {
   return [[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]];
 }
 export const anchorPos = (o, a) => toWorld(o, [o.x + a[0] * o.w, o.y + a[1] * o.h]);
+
+// ---------- wygładzanie pisma ----------
+// Do surowych punktów z myszy dopasowujemy krzywe Béziera (metoda Schneidera), tolerując drgania ręki,
+// a potem próbkujemy je gęsto. Liczymy w pikselach ekranu, więc pismo wygładza się tak samo przy każdym powiększeniu.
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1]], vadd = (a, b) => [a[0] + b[0], a[1] + b[1]], vmul = (a, s) => [a[0] * s, a[1] * s], vdot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const vnorm = v => { const l = Math.hypot(v[0], v[1]); return l > 1e-9 ? [v[0] / l, v[1] / l] : [0, 0]; };
+const bez = (c, t) => { const s = 1 - t; return [0, 1].map(j => s * s * s * c[0][j] + 3 * s * s * t * c[1][j] + 3 * s * t * t * c[2][j] + t * t * t * c[3][j]); };
+const bezD = (c, t) => { const s = 1 - t; return [0, 1].map(j => 3 * s * s * (c[1][j] - c[0][j]) + 6 * s * t * (c[2][j] - c[1][j]) + 3 * t * t * (c[3][j] - c[2][j])); };
+const bezDD = (c, t) => [0, 1].map(j => 6 * (1 - t) * (c[2][j] - 2 * c[1][j] + c[0][j]) + 6 * t * (c[3][j] - 2 * c[2][j] + c[1][j]));
+// kierunek od punktu i w stronę dir, uśredniony na kilku pikselach, żeby jedno drgnięcie go nie przekręciło
+function tangent(P, i, dir, a, b) {
+  let v = [0, 0]; for (let j = i + dir, n = 0; j >= a && j <= b && n < 4; j += dir, n++) { v = vadd(v, vnorm(vsub(P[j], P[i]))); if (dist(P[j], P[i]) > 6) break; }
+  return vnorm(v);
+}
+function fitCubic(P, a, b, tl, tr, tol, out, depth) {
+  const n = b - a + 1, L = dist(P[a], P[b]);
+  if (n === 2 || L < 1e-6 && n < 4) { const d = L / 3; out.push({ c: [P[a], vadd(P[a], vmul(tl, d)), vadd(P[b], vmul(tr, d)), P[b]], a, b }); return; }
+  let len = 0; const u = [0]; for (let i = a + 1; i <= b; i++) u.push(len += dist(P[i], P[i - 1])); for (let i = 0; i < n; i++) u[i] /= len || 1;
+  // przy szybkim ruchu (rzadkie punkty) tolerancja rośnie, przy powolnym pisaniu zostaje ok. 1,5 px
+  const seg = len / (n - 1), err2 = Math.max(2, seg ** 1.4) * tol, gen = u => {
+    let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+    for (let i = 0; i < n; i++) {
+      const t = u[i], s = 1 - t, b0 = s * s * s, b1 = 3 * s * s * t, b2 = 3 * s * t * t, b3 = t * t * t, A1 = vmul(tl, b1), A2 = vmul(tr, b2);
+      const r = vsub(P[a + i], vadd(vmul(P[a], b0 + b1), vmul(P[b], b2 + b3)));
+      c00 += vdot(A1, A1); c01 += vdot(A1, A2); c11 += vdot(A2, A2); x0 += vdot(A1, r); x1 += vdot(A2, r);
+    }
+    const det = c00 * c11 - c01 * c01; let al = det ? (x0 * c11 - c01 * x1) / det : 0, ar = det ? (c00 * x1 - x0 * c01) / det : 0;
+    if (!(al > L * 1e-3) || !(ar > L * 1e-3)) al = ar = L / 3;
+    return [P[a], vadd(P[a], vmul(tl, al)), vadd(P[b], vmul(tr, ar)), P[b]];
+  };
+  const check = (c, u) => { let m = 0, at = (a + b) >> 1; for (let i = 1; i < n - 1; i++) { const d = vsub(bez(c, u[i]), P[a + i]), e = vdot(d, d); if (e > m) { m = e; at = a + i; } } return [m, at, dist(c[0], c[1]) < L * .65 + 1 && dist(c[3], c[2]) < L * .65 + 1]; };
+  let c = gen(u), [m, at, sane] = check(c, u);
+  if (m > err2 || !sane) for (let k = 0; k < 6 && m < err2 * 16; k++) {
+    const v = u.map((t, i) => { const q = vsub(bez(c, t), P[a + i]), d1 = bezD(c, t), d2 = bezDD(c, t), den = vdot(d1, d1) + vdot(q, d2); return Math.min(1, Math.max(0, den ? t - vdot(q, d1) / den : t)); });
+    const c2 = gen(v), r = check(c2, v); if (r[0] < m || !sane && r[2]) { c = c2; [m, at, sane] = r; u.splice(0, n, ...v); } if (m <= err2 && sane) break;
+  }
+  if (m <= err2 && sane) { out.push({ c, a, b }); return; }
+  // za mało punktów, żeby dzielić dalej: bezpieczny łuk zamiast krzywej z wystrzelonymi uchwytami
+  if (n <= 3 || depth > 30) { const d = L / 3; out.push({ c: sane ? c : [P[a], vadd(P[a], vmul(tl, d)), vadd(P[b], vmul(tr, d)), P[b]], a, b }); return; }
+  at = Math.min(b - 1, Math.max(a + 1, at)); const tc = vnorm(vsub(P[at - 1], P[at + 1]));
+  fitCubic(P, a, at, tl, tc, tol, out, depth + 1); fitCubic(P, at, b, vmul(tc, -1), tr, tol, out, depth + 1);
+}
+// raw: [[x, y, grubość], ...] w świecie, z = powiększenie; zwraca wygładzone punkty w świecie
+export function smoothStroke(raw, z) {
+  const P = [], W = []; for (const p of raw) { const q = [p[0] * z, p[1] * z]; if (P.length && dist(q, P[P.length - 1]) < .5) { W[W.length - 1] = p[2]; continue; } P.push(q); W.push(p[2]); }
+  if (P.length < 3) return raw.map(p => [...p]);
+  // ostre zakręty (np. w literach „k”, „z”) zostają ostre: tam krzywa się zaczyna od nowa
+  const cut = [0], ang = i => { let j = i, k = i; while (j > 0 && dist(P[j], P[i]) < 5) j--; while (k < P.length - 1 && dist(P[k], P[i]) < 5) k++; if (j === i || k === i) return 0; return Math.acos(Math.max(-1, Math.min(1, vdot(vnorm(vsub(P[i], P[j])), vnorm(vsub(P[k], P[i])))))); };
+  for (let i = 2; i < P.length - 2; i++) { const t = ang(i); if (t > 1.9 && t >= ang(i - 1) && t >= ang(i + 1) && dist(P[i], P[cut[cut.length - 1]]) > 8) cut.push(i); }
+  cut.push(P.length - 1);
+  const curves = []; for (let s = 1; s < cut.length; s++) { const a = cut[s - 1], b = cut[s]; fitCubic(P, a, b, tangent(P, a, 1, a, b), tangent(P, b, -1, a, b), 1, curves, 0); }
+  const out = [[P[0][0] / z, P[0][1] / z, W[0]]];
+  for (const { c, a, b } of curves) {
+    const l = dist(c[0], c[1]) + dist(c[1], c[2]) + dist(c[2], c[3]), k = Math.max(1, Math.ceil(l / 1.5));
+    for (let i = 1; i <= k; i++) { const t = i / k, q = bez(c, t), f = a + (b - a) * t, j = Math.floor(f), w = W[j] + ((W[Math.min(b, j + 1)] ?? W[j]) - W[j]) * (f - j); out.push([q[0] / z, q[1] / z, +w.toFixed(3)]); }
+  }
+  return out;
+}

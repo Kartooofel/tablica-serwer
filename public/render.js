@@ -110,13 +110,14 @@ function wobble(l, seed, w) { // odręczny wygląd kształtów
   return out;
 }
 function brush(p, w) { // linia o zmiennej grubości; p[i][2] = mnożnik
-  const P = new Path2D();
-  for (let i = 0; i < p.length; i++) {
-    const r = Math.max(.15, w / 2 * (p[i][2] ?? 1)); P.moveTo(p[i][0] + r, p[i][1]); P.arc(p[i][0], p[i][1], r, 0, TAU);
-    if (!i) continue;
-    const a = p[i - 1], b = p[i], L = dist(a, b); if (L < 1e-6) continue;
-    const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, ra = Math.max(.15, w / 2 * (a[2] ?? 1));
-    P.moveTo(a[0] + nx * ra, a[1] + ny * ra); P.lineTo(b[0] + nx * r, b[1] + ny * r); P.lineTo(b[0] - nx * r, b[1] - ny * r); P.lineTo(a[0] - nx * ra, a[1] - ny * ra); P.closePath();
+  // koła tylko na końcach i ostrych zakrętach, na łagodnych wystarczy trójkąt: mniej pracy dla karty graficznej przy każdej klatce
+  const P = new Path2D(), R = i => Math.max(.15, w / 2 * (p[i][2] ?? 1)), q = p.filter((x, i) => !i || dist(x, p[i - 1]) > 1e-6), n = q.length, dot = i => { const r = Math.max(.15, w / 2 * (q[i][2] ?? 1)); P.moveTo(q[i][0] + r, q[i][1]); P.arc(q[i][0], q[i][1], r, 0, TAU); };
+  p = q; if (!n) return P; dot(0); if (n > 1) dot(n - 1); let pn = null;
+  for (let i = 1; i < n; i++) {
+    const a = p[i - 1], b = p[i], L = dist(a, b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, ra = R(i - 1), rb = R(i);
+    P.moveTo(a[0] + nx * ra, a[1] + ny * ra); P.lineTo(b[0] + nx * rb, b[1] + ny * rb); P.lineTo(b[0] - nx * rb, b[1] - ny * rb); P.lineTo(a[0] - nx * ra, a[1] - ny * ra); P.closePath();
+    if (pn) { const c = pn[0] * nx + pn[1] * ny; if (ra * (1 - Math.sqrt(Math.max(0, (1 + c) / 2))) > .12) dot(i - 1); else { const s = pn[0] * ny - pn[1] * nx > 0 ? 1 : -1; P.moveTo(a[0], a[1]); P.lineTo(a[0] + pn[0] * ra * s, a[1] + pn[1] * ra * s); P.lineTo(a[0] + nx * ra * s, a[1] + ny * ra * s); P.closePath(); } }
+    pn = [nx, ny];
   }
   return P;
 }
@@ -286,7 +287,7 @@ export function drawScene(g, r, z, objs, env) {
       for (let i = 0; i < env.pages; i++) { const p = pageRect(i); if (!overlap(p, r)) continue; g.save(); g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.fillRect(p.x, p.y, p.w, p.h); g.shadowColor = 'transparent'; g.beginPath(); g.rect(p.x, p.y, p.w, p.h); g.clip(); drawBg(g, p, z, bg); g.restore(); }
     } else drawBg(g, r, z, bg);
   }
-  const e = { ...env, dark: !env.transparent && isDark(bg) };
+  const e = { ...env, dark: env.dark ?? (!env.transparent && isDark(bg)) };
   for (const o of objs) {
     const b = aabb(o), m = (o.width || 0) + 20 + capSize(o.width || 0);
     if (overlap({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m }, r)) drawObj(g, o, e);
