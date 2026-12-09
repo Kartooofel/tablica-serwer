@@ -116,7 +116,9 @@ function brush(p, w) { // linia o zmiennej grubości; p[i][2] = mnożnik
   for (let i = 1; i < n; i++) {
     const a = p[i - 1], b = p[i], L = dist(a, b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, ra = R(i - 1), rb = R(i);
     P.moveTo(a[0] + nx * ra, a[1] + ny * ra); P.lineTo(b[0] + nx * rb, b[1] + ny * rb); P.lineTo(b[0] - nx * rb, b[1] - ny * rb); P.lineTo(a[0] - nx * ra, a[1] - ny * ra); P.closePath();
-    if (pn) { const c = pn[0] * nx + pn[1] * ny; if (ra * (1 - Math.sqrt(Math.max(0, (1 + c) / 2))) > .12) dot(i - 1); else { const s = pn[0] * ny - pn[1] * nx > 0 ? 1 : -1; P.moveTo(a[0], a[1]); P.lineTo(a[0] + pn[0] * ra * s, a[1] + pn[1] * ra * s); P.lineTo(a[0] + nx * ra * s, a[1] + ny * ra * s); P.closePath(); } }
+    if (pn) { const c = pn[0] * nx + pn[1] * ny; if (ra * (1 - Math.sqrt(Math.max(0, (1 + c) / 2))) > .12) dot(i - 1); else { // klin na zewnętrznej stronie zakrętu; zawsze w tym samym kierunku obiegu co reszta, inaczej wycina dziury
+        const s = pn[0] * ny - pn[1] * nx > 0 ? 1 : -1, u = [a[0] + pn[0] * ra * s, a[1] + pn[1] * ra * s], v = [a[0] + nx * ra * s, a[1] + ny * ra * s], cw = (u[0] - a[0]) * (v[1] - a[1]) - (u[1] - a[1]) * (v[0] - a[0]) > 0;
+        P.moveTo(a[0], a[1]); P.lineTo(...(cw ? u : v)); P.lineTo(...(cw ? v : u)); P.closePath(); } }
     pn = [nx, ny];
   }
   return P;
