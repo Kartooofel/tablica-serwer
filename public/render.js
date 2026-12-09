@@ -110,19 +110,20 @@ function wobble(l, seed, w) { // odręczny wygląd kształtów
   return out;
 }
 function brush(p, w) { // linia o zmiennej grubości; p[i][2] = mnożnik
-  // koła tylko na końcach i ostrych zakrętach, na łagodnych wystarczy trójkąt: mniej pracy dla karty graficznej przy każdej klatce
-  const P = new Path2D(), R = i => Math.max(.15, w / 2 * (p[i][2] ?? 1)), q = p.filter((x, i) => !i || dist(x, p[i - 1]) > 1e-6), n = q.length, dot = i => { const r = Math.max(.15, w / 2 * (q[i][2] ?? 1)); P.moveTo(q[i][0] + r, q[i][1]); P.arc(q[i][0], q[i][1], r, 0, TAU); };
-  p = q; if (!n) return P; dot(0); if (n > 1) dot(n - 1); let pn = null;
-  for (let i = 1; i < n; i++) {
-    const a = p[i - 1], b = p[i], L = dist(a, b), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, ra = R(i - 1), rb = R(i);
-    P.moveTo(a[0] + nx * ra, a[1] + ny * ra); P.lineTo(b[0] + nx * rb, b[1] + ny * rb); P.lineTo(b[0] - nx * rb, b[1] - ny * rb); P.lineTo(a[0] - nx * ra, a[1] - ny * ra); P.closePath();
-    if (pn) { const c = pn[0] * nx + pn[1] * ny; if (ra * (1 - Math.sqrt(Math.max(0, (1 + c) / 2))) > .12) dot(i - 1); else { // klin na zewnętrznej stronie zakrętu; zawsze w tym samym kierunku obiegu co reszta, inaczej wycina dziury
-        const s = pn[0] * ny - pn[1] * nx > 0 ? 1 : -1, u = [a[0] + pn[0] * ra * s, a[1] + pn[1] * ra * s], v = [a[0] + nx * ra * s, a[1] + ny * ra * s], cw = (u[0] - a[0]) * (v[1] - a[1]) - (u[1] - a[1]) * (v[0] - a[0]) > 0;
-        P.moveTo(a[0], a[1]); P.lineTo(...(cw ? u : v)); P.lineTo(...(cw ? v : u)); P.closePath(); } }
-    pn = [nx, ny];
+  // Rysujemy ją zwykłymi pociągnięciami z zaokrąglonymi końcami: odcinki o podobnej grubości łączymy w jedną łamaną
+  // (co najwyżej 64 odcinki), a łamane stykają się w punktach, więc nie widać szwów. Wcześniej kreska była sumą tysięcy
+  // kółek i trójkątów, a ich wypełnianie przy długim bazgraniu trwało nawet ponad sekundę na klatkę.
+  const q = p.filter((x, i) => !i || dist(x, p[i - 1]) > 1e-6), out = [], step = Math.max(w * .04, .05), lw = i => Math.max(.3, w * (q[i][2] ?? 1));
+  if (q.length === 1) { const P = new Path2D(); P.moveTo(q[0][0], q[0][1]); P.lineTo(q[0][0] + .01, q[0][1]); return [[lw(0), P]]; }
+  let cur = null;
+  for (let i = 1; i < q.length; i++) {
+    const v = Math.round((lw(i - 1) + lw(i)) / 2 / step) * step || step;
+    if (!cur || cur[0] !== v || cur[2] >= 64) { cur = [v, new Path2D(), 0]; cur[1].moveTo(q[i - 1][0], q[i - 1][1]); out.push(cur); }
+    cur[1].lineTo(q[i][0], q[i][1]); cur[2]++;
   }
-  return P;
+  return out;
 }
+const strokeBrush = (g, B) => { g.save(); g.lineCap = g.lineJoin = 'round'; g.setLineDash([]); for (const [lw, P] of B) { g.lineWidth = lw; g.stroke(P); } g.restore(); };
 export function taper(p, w, keep0, keep1) {
   let d = 0; const ds = p.map((q, i) => d += i ? dist(q, p[i - 1]) : 0), L = d || 1, t = Math.min(L * .3, 22 + w * 3);
   const dense = [];
@@ -180,7 +181,7 @@ function drawObj(g, o, env) {
           const c1 = o.c1 && o.c1 !== 'none' && p.length > 1, c0 = o.c0 && o.c0 !== 'none' && p.length > 1, e = p[p.length - 1], s = p[0]; let a1, a0;
           if (c1) [p, a1] = cutEnd(p, capSize(w) * CUT[o.c1]);
           if (c0) { [p, a0] = cutEnd([...p].reverse(), capSize(w) * CUT[o.c0]); p.reverse(); }
-          if (hand) { let B = bcache.get(o); if (!B || B.w !== w) bcache.set(o, B = { w, P: brush(o.type === 'pen' ? p : taper(p, w, c0, c1), w) }); g.fill(B.P); }
+          if (hand) { let B = bcache.get(o); if (!B || B.w !== w) bcache.set(o, B = { w, P: brush(o.type === 'pen' ? p : taper(p, w, c0, c1), w) }); strokeBrush(g, B.P); }
           else { g.setLineDash((DASH[o.dash] || DASH.solid)(w)); path(g, p); g.stroke(); }
           if (c1) cap(g, o.c1, e, a1, w); if (c0) cap(g, o.c0, s, a0, w);
         } else {
