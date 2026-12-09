@@ -79,7 +79,7 @@ export async function createBoard(root, opt = {}) {
   }
   const revert = tag => { const e = hist[hpos - 1]; if (e && e.tag === tag) { step(true); hist.length = hpos; } };
   let rate = 25, busy = 0; const sent = new Map(); // sent: świeżo wysłane zmiany, których odczyt z serwera może jeszcze nie mieć
-  function flushSoon() { sendT ||= setTimeout(flush, rate); }
+  function flushSoon() { sendT ||= setTimeout(flush, g?.heavy ? Math.max(rate, 120) : rate); } // długą kreskę w trakcie pisania wysyłamy rzadziej
   const post = m => { busy++; if (m.t === 'ops') for (const k in m.ops) sent.set(k, Infinity); sendQ = sendQ.then(() => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) }).then(r => { if (!r.ok) throw r.status; })).catch(() => { if (m.t === 'ops') { for (const k in m.ops) dirty.add(k); if (online) { toast('Brak połączenia – ponawiam zapis…'); } setTimeout(flushSoon, 2000); } }).then(() => { busy--; if (m.t === 'ops') for (const k in m.ops) sent.set(k, Date.now()); }); };
   function flush() {
     sendT = 0; if (!dirty.size) return;
@@ -317,17 +317,13 @@ export async function createBoard(root, opt = {}) {
     },
     eraser(e, p) { const tag = '!e' + ++gid; let last = p; const rub = q => { const n = Math.max(1, Math.ceil(G.dist(last, q) * view.z / 5)); for (let i = 1; i <= n; i++) { const o = pickAt([last[0] + (q[0] - last[0]) * i / n, last[1] + (q[1] - last[1]) * i / n]); if (o) apply(Object.fromEntries(groupOf(o).map(k => [k, null])), tag); } last = q; }; rub(p); g = { tag, move: (ev, q) => rub(q), up() { bars(); } }; },
     pen(e, p) {
-      // pts to surowe punkty z myszy lub rysika; na tablicę idzie ich wygładzona wersja
-      const tag = '!d' + ++gid, stylus = e.pointerType === 'pen'; let w = .4, lt = e.timeStamp, pts = [[...p, stylus ? .3 + e.pressure * 1.2 : .4]], o = make('pen'), straight = false, fitAt = 0; o = G.fitPts(o, pts); apply({ [o.id]: o }, tag);
-      const put = () => { fitAt = performance.now(); apply({ [o.id]: G.fitPts(o, straight ? pts : G.smoothStroke(pts, view.z)) }, tag); };
+      // Pisak działa jak w iDroo: jeden punkt na ruch myszy, te same reguły wygładzania, gotowe krzywe są zamrażane
+      const tag = '!d' + ++gid, stylus = e.pointerType === 'pen', pr = ev => stylus ? ev.pressure : undefined, ps = () => 1 / (view.z * (devicePixelRatio || 1));
+      let o = make('pen'), straight = false; const k = G.ink(p, e.timeStamp, pr(e)), put = () => { const pts = straight || k.points(o.width || 1); g && (g.heavy = pts.length > 300); apply({ [o.id]: G.fitPts(o, pts) }, tag); }; put();
       g = { tag, creating: true, move(ev) {
-        for (const c of ev.getCoalescedEvents?.().length ? ev.getCoalescedEvents() : [ev]) {
-          const q = toW(c), l = pts[pts.length - 1], d = G.dist(l, q), v = d * view.z / Math.max(1, c.timeStamp - lt); lt = c.timeStamp; w += ((stylus ? .25 + c.pressure * 1.4 : clamp(1.15 - v * .14, .55, 1.1)) - w) * .22;
-          if (d * view.z < 1.5) { if (pts.length > 1) pts[pts.length - 1] = [...q, l[2]]; continue; } pts.push([...q, +w.toFixed(3)]); // drobne drgnięcia poprawiają ostatni punkt zamiast dokładać nowy
-        }
-        straight = ev.shiftKey && pts.length > 1; if (straight) pts = [pts[0], [...ortho(pts[0], toW(ev), 15), 1]];
-        if (pts.length < 600 || performance.now() - fitAt > 60) put(); // długie kreski przeliczamy rzadziej
-      }, up() { const n = Math.min(6, pts.length >> 1); if (!stylus && !straight) for (let i = 0; i < n; i++) pts[pts.length - 1 - i][2] *= .35 + .65 * i / n; put(); } };
+        const q = toW(ev); straight = ev.shiftKey ? [[...p, 1], [...ortho(p, q, 15), 1]] : false;
+        if (straight || k.add(q, ev.timeStamp, pr(ev), ps())) put();
+      }, up() { put(); } };
     },
     line(e, p) { const tag = '!d' + ++gid, a = snapPt(p), o = make('line'); let ok = 0; g = { tag, creating: true, move(ev, q) { ok = 1; const b = ev.shiftKey ? ortho(a, q, 45) : snapPt(q, new Set([o.id])); apply({ [o.id]: G.fitPts(o, [a, b]) }, tag); g.label = null; }, up() { guides = []; const n = objs.get(o.id); if (ok && n && Math.hypot(n.w, n.h) * view.z < 3) revert(tag); } }; },
     connector(e, p) {
